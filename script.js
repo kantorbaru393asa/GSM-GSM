@@ -4,7 +4,6 @@ const SUPABASE_KEY = 'sb_publishable_M_ZwgCKOAUJs_QFEQ2LqFQ_pI6ABZRC';
 
 const headersDB = {
     'apikey': SUPABASE_KEY,
-    'Authorization': `Bearer ${SUPABASE_KEY}`,
     'Content-Type': 'application/json',
     'Prefer': 'return=representation'
 };
