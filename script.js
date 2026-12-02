@@ -31,21 +31,19 @@ async function muatDataDariSupabase() {
             method: 'GET',
             headers: headersDB
         });
-        if (!res.ok) throw new Error('Gagal memuat');
+        if (!res.ok) {
+            const errText = await res.text();
+            throw new Error(`HTTP ${res.status}: ${errText}`);
+        }
         daftarKartu = await res.json();
         setStatus('Tersimpan di Cloud ✓');
         render();
     } catch (err) {
         console.error(err);
-        setStatus('Gagal terhubung DB!', '#dc3545', '#fee2e2');
+        setStatus('Error: ' + err.message, '#dc3545', '#fee2e2');
     }
 }
 
-function gantiKodeUser() {
-    const input = document.getElementById('input-kode-user').value.trim().toLowerCase();
-    if (!input) return alert("Masukkan kode data terlebih dahulu!");
-    kodeUser = input;
-    localStorage.setItem('kodePenggunaKartu', kodeUser);
     muatDataDariSupabase();
 }
 
