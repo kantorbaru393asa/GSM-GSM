@@ -1,5 +1,6 @@
 // ================= KONFIGURASI SUPABASE (LANGSUNG REST API) =================
-const SUPABASE_URL = 'https://supabase.co';
+const SUPABASE_URL = 'https://' + 'osnhwcsuhdcpwnasgcwm' + '.supabase.co/rest/v1/daftar_kartu';
+
 const SUPABASE_KEY = 'sb_publishable_M_ZwgCKOAUJs_QFEQ2LqFQ_pI6ABZRC';
 
 const headersDB = {
