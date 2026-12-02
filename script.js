@@ -44,6 +44,11 @@ async function muatDataDariSupabase() {
     }
 }
 
+function gantiKodeUser() {
+    const input = document.getElementById('input-kode-user').value.trim().toLowerCase();
+    if (!input) return alert("Masukkan kode data terlebih dahulu!");
+    kodeUser = input;
+    localStorage.setItem('kodePenggunaKartu', kodeUser);
     muatDataDariSupabase();
 }
 
@@ -74,6 +79,7 @@ async function tambahKartu() {
         setStatus('Gagal menyimpan!', '#dc3545', '#fee2e2');
     }
 }
+
 async function hapusKartu(id) {
     if (!confirm("Yakin ingin menghapus nomor ini dari database?")) return;
 
