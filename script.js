@@ -1,4 +1,10 @@
-// 1. Pembuatan Manifest PWA Otomatis untuk Ikon Layar Utama HP
+// ================= KONFIGURASI SUPABASE =================
+const SUPABASE_URL = 'https://supabase.co';
+const SUPABASE_KEY = 'sb_publishable_M_ZwgCKOAUJs_QFEQ2LqFQ_pI6ABZRC';
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// ========================================================
+
+// Manifest PWA Otomatis
 const manifestData = {
     name: "Pengingat Masa Aktif Kartu & Kuota",
     short_name: "Cek Kartu",
@@ -6,92 +12,135 @@ const manifestData = {
     display: "standalone",
     background_color: "#f0f2f5",
     theme_color: "#0056b3",
-    icons: [
-        {
-            src: "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230056b3'/%3E%3Crect x='25' y='18' width='50' height='64' rx='8' fill='white'/%3E%3Crect x='33' y='28' width='34' height='22' rx='4' fill='%23ffc107'/%3E%3Cpath d='M33 60h34M33 70h22' stroke='%230056b3' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E",
-            sizes: "192x192",
-            type: "image/svg+xml"
-        }
-    ]
+    icons: [{
+        src: "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230056b3'/%3E%3Crect x='25' y='18' width='50' height='64' rx='8' fill='white'/%3E%3Crect x='33' y='28' width='34' height='22' rx='4' fill='%23ffc107'/%3E%3Cpath d='M33 60h34M33 70h22' stroke='%230056b3' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E",
+        sizes: "192x192",
+        type: "image/svg+xml"
+    }]
 };
-
 const manifestBlob = new Blob([JSON.stringify(manifestData)], { type: 'application/json' });
-const manifestURL = URL.createObjectURL(manifestBlob);
 const manifestLink = document.querySelector('link[rel="manifest"]');
-if (manifestLink) {
-    manifestLink.setAttribute('href', manifestURL);
-}
+if (manifestLink) manifestLink.setAttribute('href', URL.createObjectURL(manifestBlob));
 
-// 2. Logika Tombol Install Pintasan di Layar HP
+// Tombol Install PWA
 let deferredPrompt;
 const btnInstall = document.getElementById('btn-install');
-
 window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
-    if (btnInstall) {
-        btnInstall.style.display = 'inline-block';
-    }
+    if (btnInstall) btnInstall.style.display = 'inline-block';
 });
-
 if (btnInstall) {
     btnInstall.addEventListener('click', async () => {
         if (deferredPrompt) {
             deferredPrompt.prompt();
             const { outcome } = await deferredPrompt.userChoice;
-            if (outcome === 'accepted') {
-                btnInstall.style.display = 'none';
-            }
+            if (outcome === 'accepted') btnInstall.style.display = 'none';
             deferredPrompt = null;
         }
     });
 }
 
-function tutupBanner() {
-    const banner = document.getElementById('banner-panduan');
-    if (banner) banner.style.display = 'none';
-}
+// Manajemen Kode Pengguna & Data Database
+let kodeUser = localStorage.getItem('kodePenggunaKartu') || 'utama';
+document.getElementById('input-kode-user').value = kodeUser;
 
-// 3. Logika Utama Aplikasi Kartu & Kuota
-const dataDefault = [
-    { id: 1, nama: "Kartu Utama", nomor: "0812-XXXX-XXXX", tglGsm: "", tglKuota: "" }
-];
+let daftarKartu = [];
 
-let daftarKartu = JSON.parse(localStorage.getItem('dataKartuUniversalV1')) || dataDefault;
-
-function simpanData() {
-    localStorage.setItem('dataKartuUniversalV1', JSON.stringify(daftarKartu));
-}
-
-function tambahKartu() {
-    const kartuBaru = {
-        id: Date.now(),
-        nama: "",
-        nomor: "",
-        tglGsm: "",
-        tglKuota: ""
-    };
-    daftarKartu.push(kartuBaru);
-    simpanData();
-    render();
-}
-
-function hapusKartu(id) {
-    if (confirm("Yakin ingin menghapus nomor ini dari daftar?")) {
-        daftarKartu = daftarKartu.filter(k => k.id !== id);
-        simpanData();
-        render();
+function setStatus(teks, warna = '#198754', bg = '#e8f5e9') {
+    const el = document.getElementById('status-sync');
+    if (el) {
+        el.textContent = teks;
+        el.style.color = warna;
+        el.style.background = bg;
     }
 }
 
-function updateField(id, field, value) {
+async function muatDataDariSupabase() {
+    setStatus('Memuat data...', '#0056b3', '#e7f1ff');
+    const { data, error } = await db
+        .from('daftar_kartu')
+        .select('*')
+        .eq('kode_pengguna', kodeUser)
+        .order('id', { ascending: true });
+
+    if (error) {
+        console.error(error);
+        setStatus('Gagal terhubung DB', '#dc3545', '#fee2e2');
+        return;
+    }
+
+    daftarKartu = data || [];
+    setStatus('Tersimpan di Cloud ✓');
+    render();
+}
+
+function gantiKodeUser() {
+    const input = document.getElementById('input-kode-user').value.trim().toLowerCase();
+    if (!input) return alert("Masukkan kode data terlebih dahulu!");
+    kodeUser = input;
+    localStorage.setItem('kodePenggunaKartu', kodeUser);
+    muatDataDariSupabase();
+}
+
+async function tambahKartu() {
+    const kartuBaru = {
+        id: Date.now(),
+        kode_pengguna: kodeUser,
+        nama: "",
+        nomor: "",
+        tgl_gsm: "",
+        tgl_kuota: ""
+    };
+
+    daftarKartu.push(kartuBaru);
+    render();
+    setStatus('Menyimpan...', '#0056b3', '#e7f1ff');
+
+    const { error } = await db.from('daftar_kartu').insert([kartuBaru]);
+    if (error) {
+        console.error(error);
+        setStatus('Gagal menyimpan!', '#dc3545', '#fee2e2');
+    } else {
+        setStatus('Tersimpan di Cloud ✓');
+    }
+}
+async function hapusKartu(id) {
+    if (!confirm("Yakin ingin menghapus nomor ini dari database?")) return;
+
+    daftarKartu = daftarKartu.filter(k => k.id !== id);
+    render();
+    setStatus('Menghapus...', '#0056b3', '#e7f1ff');
+
+    const { error } = await db.from('daftar_kartu').delete().eq('id', id);
+    if (error) {
+        console.error(error);
+        setStatus('Gagal menghapus!', '#dc3545', '#fee2e2');
+    } else {
+        setStatus('Tersimpan di Cloud ✓');
+    }
+}
+
+async function updateField(id, field, value) {
     const index = daftarKartu.findIndex(k => k.id === id);
-    if (index !== -1) {
-        daftarKartu[index][field] = value;
-        simpanData();
-        if (field === 'tglGsm' || field === 'tglKuota') {
-            render();
-        }
+    if (index === -1) return;
+
+    daftarKartu[index][field] = value;
+    if (field === 'tgl_gsm' || field === 'tgl_kuota') {
+        render();
+    }
+
+    setStatus('Menyimpan...', '#0056b3', '#e7f1ff');
+    const { error } = await db
+        .from('daftar_kartu')
+        .update({ [field]: value })
+        .eq('id', id);
+
+    if (error) {
+        console.error(error);
+        setStatus('Gagal menyimpan!', '#dc3545', '#fee2e2');
+    } else {
+        setStatus('Tersimpan di Cloud ✓');
     }
 }
 
@@ -106,13 +155,13 @@ function hitungSisaHari(tglTarget) {
     return Math.ceil(selisih / (1000 * 60 * 60 * 24));
 }
 
-function tambahHari(id, jenis) {
+async function tambahHari(id, jenis) {
     const inputEl = document.getElementById(`input-${jenis}-${id}`);
     const hari = parseInt(inputEl.value);
     if (!hari || hari <= 0) return alert("Masukkan jumlah hari yang valid (contoh: 30)");
 
     const index = daftarKartu.findIndex(k => k.id === id);
-    const field = jenis === 'gsm' ? 'tglGsm' : 'tglKuota';
+    const field = jenis === 'gsm' ? 'tgl_gsm' : 'tgl_kuota';
     let tglDasar = new Date();
 
     if (daftarKartu[index][field] && hitungSisaHari(daftarKartu[index][field]) > 0) {
@@ -125,10 +174,9 @@ function tambahHari(id, jenis) {
     const yyyy = tglDasar.getFullYear();
     const mm = String(tglDasar.getMonth() + 1).padStart(2, '0');
     const dd = String(tglDasar.getDate()).padStart(2, '0');
+    const tanggalBaru = `${yyyy}-${mm}-${dd}`;
 
-    daftarKartu[index][field] = `${yyyy}-${mm}-${dd}`;
-    simpanData();
-    render();
+    await updateField(id, field, tanggalBaru);
 }
 
 function formatTanggalIndo(tglStr) {
@@ -164,7 +212,7 @@ function render() {
     const container = document.getElementById('daftar-kartu');
 
     if (daftarKartu.length === 0) {
-        container.innerHTML = `<div class="empty-state">Belum ada nomor tersimpan.<br>Klik tombol <b>+ Tambah Nomor</b> di kanan atas untuk memulai.</div>`;
+        container.innerHTML = `<div class="empty-state">Belum ada nomor untuk kode <b>"${kodeUser}"</b>.<br>Klik <b>+ Tambah Nomor</b> di kanan atas untuk memulai.</div>`;
         return;
     }
 
@@ -177,8 +225,8 @@ function render() {
         cardDiv.innerHTML = `
             <div class="card-top">
                 
-                    <input type="text" class="input-nama" placeholder="Nama / Provider (cth: Kerja)" value="${k.nama}" onchange="updateField(${k.id}, 'nama', this.value)">
-                    <input type="text" class="input-nomor" placeholder="Nomor HP..." value="${k.nomor}" onchange="updateField(${k.id}, 'nomor', this.value)">
+                    <input type="text" class="input-nama" placeholder="Nama / Provider" value="${k.nama || ''}" onchange="updateField(${k.id}, 'nama', this.value)">
+                    <input type="text" class="input-nomor" placeholder="Nomor HP..." value="${k.nomor || ''}" onchange="updateField(${k.id}, 'nomor', this.value)">
                 </div>
                 <button class="btn-hapus" onclick="hapusKartu(${k.id})">Hapus</button>
             </div>
@@ -187,12 +235,12 @@ function render() {
                 <div class="tracker-box">
                     <div class="tracker-title">📱 Masa Aktif Nomor (GSM)</div>
                     <div class="status-display">
-                        ${buatStatusHtml(k.tglGsm, 7)}
+                        ${buatStatusHtml(k.tgl_gsm, 7)}
                     </div>
                     <div class="control-group">
                         <div class="control-row">
                             <span class="label-kecil" style="width: 55px;">Set Tgl:</span>
-                            <input type="date" value="${k.tglGsm}" onchange="updateField(${k.id}, 'tglGsm', this.value)">
+                            <input type="date" value="${k.tgl_gsm || ''}" onchange="updateField(${k.id}, 'tgl_gsm', this.value)">
                         </div>
                         <div class="control-row">
                             <span class="label-kecil" style="width: 55px;">Tambah:</span>
@@ -205,12 +253,12 @@ function render() {
                 <div class="tracker-box">
                     <div class="tracker-title">🌐 Masa Aktif Kuota</div>
                     <div class="status-display">
-                        ${buatStatusHtml(k.tglKuota, 3)}
+                        ${buatStatusHtml(k.tgl_kuota, 3)}
                     </div>
                     <div class="control-group">
                         <div class="control-row">
                             <span class="label-kecil" style="width: 55px;">Set Tgl:</span>
-                            <input type="date" value="${k.tglKuota}" onchange="updateField(${k.id}, 'tglKuota', this.value)">
+                            <input type="date" value="${k.tgl_kuota || ''}" onchange="updateField(${k.id}, 'tgl_kuota', this.value)">
                         </div>
                         <div class="control-row">
                             <span class="label-kecil" style="width: 55px;">Tambah:</span>
@@ -226,4 +274,5 @@ function render() {
     });
 }
 
-render();
+// Jalankan pertama kali saat halaman dibuka
+muatDataDariSupabase();
