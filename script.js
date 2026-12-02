@@ -1,49 +1,18 @@
-// ================= KONFIGURASI SUPABASE =================
+// ================= KONFIGURASI SUPABASE (LANGSUNG REST API) =================
 const SUPABASE_URL = 'https://supabase.co';
 const SUPABASE_KEY = 'sb_publishable_M_ZwgCKOAUJs_QFEQ2LqFQ_pI6ABZRC';
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-// ========================================================
 
-// Manifest PWA Otomatis
-const manifestData = {
-    name: "Pengingat Masa Aktif Kartu & Kuota",
-    short_name: "Cek Kartu",
-    start_url: ".",
-    display: "standalone",
-    background_color: "#f0f2f5",
-    theme_color: "#0056b3",
-    icons: [{
-        src: "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230056b3'/%3E%3Crect x='25' y='18' width='50' height='64' rx='8' fill='white'/%3E%3Crect x='33' y='28' width='34' height='22' rx='4' fill='%23ffc107'/%3E%3Cpath d='M33 60h34M33 70h22' stroke='%230056b3' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E",
-        sizes: "192x192",
-        type: "image/svg+xml"
-    }]
+const headersDB = {
+    'apikey': SUPABASE_KEY,
+    'Authorization': `Bearer ${SUPABASE_KEY}`,
+    'Content-Type': 'application/json',
+    'Prefer': 'return=representation'
 };
-const manifestBlob = new Blob([JSON.stringify(manifestData)], { type: 'application/json' });
-const manifestLink = document.querySelector('link[rel="manifest"]');
-if (manifestLink) manifestLink.setAttribute('href', URL.createObjectURL(manifestBlob));
+// ===========================================================================
 
-// Tombol Install PWA
-let deferredPrompt;
-const btnInstall = document.getElementById('btn-install');
-window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredPrompt = e;
-    if (btnInstall) btnInstall.style.display = 'inline-block';
-});
-if (btnInstall) {
-    btnInstall.addEventListener('click', async () => {
-        if (deferredPrompt) {
-            deferredPrompt.prompt();
-            const { outcome } = await deferredPrompt.userChoice;
-            if (outcome === 'accepted') btnInstall.style.display = 'none';
-            deferredPrompt = null;
-        }
-    });
-}
-
-// Manajemen Kode Pengguna & Data Database
 let kodeUser = localStorage.getItem('kodePenggunaKartu') || 'utama';
-document.getElementById('input-kode-user').value = kodeUser;
+const inputKodeEl = document.getElementById('input-kode-user');
+if (inputKodeEl) inputKodeEl.value = kodeUser;
 
 let daftarKartu = [];
 
@@ -58,21 +27,19 @@ function setStatus(teks, warna = '#198754', bg = '#e8f5e9') {
 
 async function muatDataDariSupabase() {
     setStatus('Memuat data...', '#0056b3', '#e7f1ff');
-    const { data, error } = await db
-        .from('daftar_kartu')
-        .select('*')
-        .eq('kode_pengguna', kodeUser)
-        .order('id', { ascending: true });
-
-    if (error) {
-        console.error(error);
-        setStatus('Gagal terhubung DB', '#dc3545', '#fee2e2');
-        return;
+    try {
+        const res = await fetch(`${SUPABASE_URL}?kode_pengguna=eq.${encodeURIComponent(kodeUser)}&order=id.asc`, {
+            method: 'GET',
+            headers: headersDB
+        });
+        if (!res.ok) throw new Error('Gagal memuat');
+        daftarKartu = await res.json();
+        setStatus('Tersimpan di Cloud ✓');
+        render();
+    } catch (err) {
+        console.error(err);
+        setStatus('Gagal terhubung DB!', '#dc3545', '#fee2e2');
     }
-
-    daftarKartu = data || [];
-    setStatus('Tersimpan di Cloud ✓');
-    render();
 }
 
 function gantiKodeUser() {
@@ -97,12 +64,17 @@ async function tambahKartu() {
     render();
     setStatus('Menyimpan...', '#0056b3', '#e7f1ff');
 
-    const { error } = await db.from('daftar_kartu').insert([kartuBaru]);
-    if (error) {
-        console.error(error);
-        setStatus('Gagal menyimpan!', '#dc3545', '#fee2e2');
-    } else {
+    try {
+        const res = await fetch(SUPABASE_URL, {
+            method: 'POST',
+            headers: headersDB,
+            body: JSON.stringify(kartuBaru)
+        });
+        if (!res.ok) throw new Error('Gagal simpan');
         setStatus('Tersimpan di Cloud ✓');
+    } catch (err) {
+        console.error(err);
+        setStatus('Gagal menyimpan!', '#dc3545', '#fee2e2');
     }
 }
 async function hapusKartu(id) {
@@ -112,12 +84,16 @@ async function hapusKartu(id) {
     render();
     setStatus('Menghapus...', '#0056b3', '#e7f1ff');
 
-    const { error } = await db.from('daftar_kartu').delete().eq('id', id);
-    if (error) {
-        console.error(error);
-        setStatus('Gagal menghapus!', '#dc3545', '#fee2e2');
-    } else {
+    try {
+        const res = await fetch(`${SUPABASE_URL}?id=eq.${id}`, {
+            method: 'DELETE',
+            headers: headersDB
+        });
+        if (!res.ok) throw new Error('Gagal hapus');
         setStatus('Tersimpan di Cloud ✓');
+    } catch (err) {
+        console.error(err);
+        setStatus('Gagal menghapus!', '#dc3545', '#fee2e2');
     }
 }
 
@@ -131,16 +107,17 @@ async function updateField(id, field, value) {
     }
 
     setStatus('Menyimpan...', '#0056b3', '#e7f1ff');
-    const { error } = await db
-        .from('daftar_kartu')
-        .update({ [field]: value })
-        .eq('id', id);
-
-    if (error) {
-        console.error(error);
-        setStatus('Gagal menyimpan!', '#dc3545', '#fee2e2');
-    } else {
+    try {
+        const res = await fetch(`${SUPABASE_URL}?id=eq.${id}`, {
+            method: 'PATCH',
+            headers: headersDB,
+            body: JSON.stringify({ [field]: value })
+        });
+        if (!res.ok) throw new Error('Gagal update');
         setStatus('Tersimpan di Cloud ✓');
+    } catch (err) {
+        console.error(err);
+        setStatus('Gagal menyimpan!', '#dc3545', '#fee2e2');
     }
 }
 
@@ -274,5 +251,4 @@ function render() {
     });
 }
 
-// Jalankan pertama kali saat halaman dibuka
 muatDataDariSupabase();
